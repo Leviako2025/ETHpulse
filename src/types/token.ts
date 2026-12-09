@@ -273,4 +273,40 @@ export interface TradingPair {
   feeTierPercent: number;
 }
 
+export interface PriceAlert {
+  id: string;
+  pairId: string;
+  targetPrice: number;
+  condition: 'ABOVE' | 'BELOW';
+  note?: string;
+  status: 'ACTIVE' | 'TRIGGERED';
+  createdAt: number;
+  triggeredAt?: number;
+  triggeredPrice?: number;
+  triggeredBlock?: number;
+}
+
+export interface UserAuthSession {
+  isRegistered: boolean;
+  email: string | null;
+  name: string | null;
+  avatarUrl?: string;
+  authProvider: 'GMAIL' | 'WEB3_ONLY';
+  registeredAt: number | null;
+  isEmailVerified: boolean;
+  linkedWalletAddress: string;
+  tierLevel: 'TIER_1_UNVERIFIED' | 'TIER_2_GMAIL_VERIFIED' | 'TIER_3_INSTITUTIONAL';
+  welcomeBonusClaimed: boolean;
+}
+
+export interface PnlHistoryPoint {
+  timestamp: number;
+  dateLabel: string;
+  cumulativePnlUsd: number;
+  dailyPnlUsd: number;
+  portfolioValueUsd: number;
+  pnlPercent: number;
+  tradeCount: number;
+}
+
 

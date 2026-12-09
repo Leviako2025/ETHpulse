@@ -1,6 +1,6 @@
 import React from 'react';
-import { Layers, Search, Radio, Pause, Play, ChevronDown, ExternalLink, Wallet } from 'lucide-react';
-import { TokenProfile } from '../types/token';
+import { Layers, Search, Radio, Pause, Play, ChevronDown, ExternalLink, Wallet, Mail, UserCheck, Sparkles } from 'lucide-react';
+import { TokenProfile, UserAuthSession } from '../types/token';
 
 export type ActiveTab = 
   | 'trading'
@@ -26,6 +26,7 @@ interface HeaderProps {
   gasPriceGwei: number;
   walletAddress: string;
   onOpenWalletModal: () => void;
+  authSession: UserAuthSession;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -38,7 +39,8 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleStreaming,
   gasPriceGwei,
   walletAddress,
-  onOpenWalletModal
+  onOpenWalletModal,
+  authSession
 }) => {
   const navTabs: { id: ActiveTab; label: string }[] = [
     { id: 'trading', label: 'Live Trading' },
@@ -123,6 +125,30 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-slate-500">Gas:</span>
               <span className="text-slate-200">{gasPriceGwei} Gwei</span>
             </div>
+
+            {/* Gmail Auth & Web3 Account Status */}
+            {authSession.isRegistered ? (
+              <button
+                onClick={onOpenWalletModal}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono text-slate-200 bg-slate-900 hover:bg-slate-800 border border-emerald-500/30 rounded-lg transition-colors whitespace-nowrap shadow-xs"
+                title={`Verified Gmail: ${authSession.email}`}
+              >
+                <div className="w-4 h-4 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center font-bold text-[10px]">
+                  G
+                </div>
+                <span className="hidden sm:inline font-sans text-xs">{authSession.email?.split('@')[0]}</span>
+                <span className="text-[10px] text-emerald-400 font-bold">✓</span>
+              </button>
+            ) : (
+              <button
+                onClick={onOpenWalletModal}
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono font-medium text-cyan-300 bg-cyan-950/40 hover:bg-cyan-900/60 border border-cyan-500/30 rounded-lg transition-colors whitespace-nowrap shadow-xs"
+                title="Register via Gmail to get +250 CT Bonus"
+              >
+                <Mail className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Register via Gmail</span>
+              </button>
+            )}
 
             {/* Wallet Button */}
             <button

@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { UserPortfolio, TradeOrder, TokenProfile } from '../types/token';
 import { TRADING_PAIRS, SUPPORTED_TOKENS } from '../data/tokens';
-import { Wallet, ArrowUpRight, ArrowDownRight, TrendingUp, Sparkles, RefreshCw, Gift, Activity, Clock, Layers, ShieldCheck, ExternalLink } from 'lucide-react';
+import { 
+  Wallet, ArrowUpRight, ArrowDownRight, TrendingUp, Sparkles, RefreshCw, 
+  Gift, Activity, Clock, Layers, ShieldCheck, ExternalLink, Download, FileSpreadsheet, CheckCircle2 
+} from 'lucide-react';
+import { PortfolioPnlChartRecharts } from './PortfolioPnlChartRecharts';
 
 interface MainDashboardProps {
   portfolio: UserPortfolio;
@@ -22,12 +26,125 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({
   onOpenRewards,
   onSelectToken
 }) => {
+  const [exportedSuccess, setExportedSuccess] = useState(false);
+  const [exportedFilename, setExportedFilename] = useState('');
+
   const ethPrice = 3142.5;
   const ctPrice = 2.48;
   const totalEthValUsd = portfolio.demoEthBalance * ethPrice;
   const totalCtValUsd = portfolio.demoCtBalance * ctPrice;
   const totalUsdtValUsd = portfolio.demoUsdtBalance;
-  const totalPortfolioUsd = totalEthValUsd + totalCtValUsd + totalUsdtValUsd;
+
+  // Complete Asset Holdings breakdown
+  const assetHoldings = [
+    {
+      symbol: 'ETH',
+      name: 'Ethereum (Native)',
+      balance: portfolio.demoEthBalance,
+      priceUsd: ethPrice,
+      valueUsd: totalEthValUsd,
+      assetClass: 'Native Gas / Layer 1'
+    },
+    {
+      symbol: 'CT',
+      name: 'CoreToken (Native Ecosystem)',
+      balance: portfolio.demoCtBalance,
+      priceUsd: ctPrice,
+      valueUsd: totalCtValUsd,
+      assetClass: 'Ecosystem Utility / ERC-20'
+    },
+    {
+      symbol: 'USDT',
+      name: 'Tether USD',
+      balance: portfolio.demoUsdtBalance,
+      priceUsd: 1.0,
+      valueUsd: totalUsdtValUsd,
+      assetClass: 'Stablecoin'
+    },
+    ...Object.entries(portfolio.otherTokenBalances || {}).map(([symbol, balance]) => {
+      const tokenInfo = SUPPORTED_TOKENS[symbol];
+      const price = tokenInfo?.currentPriceUsd || (symbol === 'UNI' ? 11.20 : symbol === 'LINK' ? 18.50 : symbol === 'PEPE' ? 0.000012 : symbol === 'AAVE' ? 164.00 : 1.0);
+      return {
+        symbol,
+        name: tokenInfo?.name || symbol,
+        balance,
+        priceUsd: price,
+        valueUsd: balance * price,
+        assetClass: tokenInfo?.standard || 'ERC-20 DeFi Token'
+      };
+    })
+  ];
+
+  const totalPortfolioUsd = assetHoldings.reduce((sum, a) => sum + a.valueUsd, 0);
+
+  // Export current portfolio and trade records as CSV for tax and accounting
+  const handleExportCsv = () => {
+    const timestampIso = new Date().toISOString();
+    const timestampLocal = new Date().toLocaleString();
+    const dateFormatted = timestampIso.slice(0, 10);
+    const filename = `etherpulse_portfolio_tax_report_${dateFormatted}.csv`;
+
+    // 1. Metadata & Header Comments
+    let csv = '';
+    csv += '# ====================================================================\n';
+    csv += '# ETHERPULSE DEFI PORTFOLIO & TAX RECORD EXPORT\n';
+    csv += '# Platform: EtherPulse Crypto Trading & CoreToken (CT) Ecosystem\n';
+    csv += `# Export Timestamp (UTC): ${timestampIso}\n`;
+    csv += `# Export Timestamp (Local): ${timestampLocal}\n`;
+    csv += `# Ethereum Snapshot Block: #${currentBlock.toLocaleString()}\n`;
+    csv += `# Total Estimated Portfolio Valuation: $${totalPortfolioUsd.toFixed(2)} USD\n`;
+    csv += `# Total Realized PnL: $${portfolio.realizedPnlUsd.toFixed(2)} USD (${portfolio.realizedPnlPercent >= 0 ? '+' : ''}${portfolio.realizedPnlPercent}%)\n`;
+    csv += `# Total Trade Count: ${portfolio.totalTradeCount}\n`;
+    csv += `# Total Accumulated Volume: $${portfolio.totalVolumeUsd.toFixed(2)} USD\n`;
+    csv += '# Accounting Methodology: FIFO Cost-Basis / DeFi Capital Gains Record\n';
+    csv += '# Classification: Non-Custodial Decentralized Trading Terminal\n';
+    csv += '# ====================================================================\n\n';
+
+    // 2. Asset Holdings Section
+    csv += '[PORTFOLIO ASSET HOLDINGS]\n';
+    csv += 'Asset Symbol,Asset Name,Balance Units,Spot Price (USD),Total Valuation (USD),Allocation (%),Asset Category\n';
+    
+    assetHoldings.forEach((a) => {
+      const allocationPct = totalPortfolioUsd > 0 ? ((a.valueUsd / totalPortfolioUsd) * 100).toFixed(2) : '0.00';
+      csv += `"${a.symbol}","${a.name}",${a.balance.toFixed(4)},${a.priceUsd.toFixed(4)},${a.valueUsd.toFixed(2)},${allocationPct}%,${a.assetClass}\n`;
+    });
+
+    csv += '\n';
+
+    // 3. Trade Ledger / Taxable Events
+    csv += '[TRANSACTION & REALIZED CAPITAL GAINS LEDGER]\n';
+    csv += 'Order ID,Timestamp (Unix),Date (UTC),Block Number,Trading Pair,Side,Order Type,Amount,Execution Price,Total Cost (ETH),Total Cost (USD),Fee Discount,Fee Amount,Status,Tax Event Classification,Transaction Hash\n';
+
+    if (tradeHistory.length === 0) {
+      csv += '# No executed trade transactions recorded\n';
+    } else {
+      tradeHistory.forEach((tx) => {
+        const txDate = new Date(tx.timestamp).toISOString();
+        const taxEventType = tx.side === 'BUY' ? 'Acquisition (Cost Basis Established)' : 'Disposal / Capital Event';
+        const costEth = tx.totalCostEth ? tx.totalCostEth.toFixed(6) : (tx.amount * tx.price).toFixed(6);
+        const costUsd = tx.totalCostUsd ? tx.totalCostUsd.toFixed(2) : ((tx.totalCostEth || tx.amount * tx.price) * ethPrice).toFixed(2);
+        
+        csv += `"${tx.id}",${tx.timestamp},"${txDate}",${tx.blockNumber},"${tx.pair}",${tx.side},${tx.type},${tx.amount.toFixed(4)},${tx.price.toFixed(6)},${costEth},${costUsd},"${tx.feeDiscountPercent || 25}%",${(tx.feeAmount || 0).toFixed(6)},${tx.status},"${taxEventType}","${tx.txHash || 'N/A'}"\n`;
+      });
+    }
+
+    // Trigger Browser File Download
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setExportedFilename(filename);
+    setExportedSuccess(true);
+    setTimeout(() => {
+      setExportedSuccess(false);
+    }, 6000);
+  };
 
   return (
     <div className="space-y-6">
@@ -54,6 +171,14 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({
           {/* Quick Action Shortcuts */}
           <div className="flex flex-wrap items-center gap-2.5">
             <button
+              onClick={handleExportCsv}
+              className="px-3.5 py-2 bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 hover:text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs"
+              title="Export current portfolio assets and trade ledger as a CSV file for tax or record-keeping"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Tax CSV</span>
+            </button>
+            <button
               onClick={onOpenTrading}
               className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs"
             >
@@ -76,6 +201,24 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Export Notification Banner */}
+        {exportedSuccess && (
+          <div className="mt-4 p-3 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-xs font-mono text-emerald-300 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                Portfolio CSV exported successfully: <strong>{exportedFilename}</strong> ({assetHoldings.length} asset classes, {tradeHistory.length} ledger transactions recorded)
+              </span>
+            </div>
+            <button 
+              onClick={() => setExportedSuccess(false)}
+              className="text-slate-400 hover:text-white text-xs ml-3"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Assets Breakdown Bar */}
         <div className="mt-6 pt-6 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono">
@@ -119,6 +262,9 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* NEW: Recharts PnL Performance History Line Chart */}
+      <PortfolioPnlChartRecharts portfolio={portfolio} />
 
       {/* Market Overview & Top DEX Pairs */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
@@ -221,9 +367,19 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({
 
         {/* Account Activity & Ecosystem Health */}
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-sm font-semibold text-white">Account Activity & Compliance</h3>
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <h3 className="text-sm font-semibold text-white">Account Activity & Compliance</h3>
+            </div>
+            <button
+              onClick={handleExportCsv}
+              className="flex items-center gap-1.5 text-[11px] font-mono text-cyan-400 hover:text-cyan-300 transition-colors"
+              title="Download Tax Record CSV"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Tax CSV Export</span>
+            </button>
           </div>
 
           <div className="space-y-3 font-mono text-xs">

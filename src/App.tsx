@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { TokenProfile, UserPortfolio, TradeOrder } from './types/token';
-import { SUPPORTED_TOKENS, INITIAL_USER_PORTFOLIO, INITIAL_TRADE_HISTORY, TRADING_PAIRS } from './data/tokens';
+import { TokenProfile, UserPortfolio, TradeOrder, UserAuthSession } from './types/token';
+import { SUPPORTED_TOKENS, INITIAL_USER_PORTFOLIO, INITIAL_TRADE_HISTORY, TRADING_PAIRS, INITIAL_AUTH_SESSION } from './data/tokens';
 import { useLiveBlockchainStream } from './hooks/useLiveBlockchainStream';
 import { Header, ActiveTab } from './components/Header';
 import { TokenOverviewBanner } from './components/TokenOverviewBanner';
@@ -28,6 +28,16 @@ export default function App() {
   // User Web3 Demo Wallet State
   const [walletAddress, setWalletAddress] = useState<string>('0x71a56bc22998a44d852a3b984180801249b6b92b');
   const [isMetaMaskConnected, setIsMetaMaskConnected] = useState<boolean>(false);
+
+  // User Auth & Gmail Session State
+  const [authSession, setAuthSession] = useState<UserAuthSession>(() => {
+    try {
+      const saved = localStorage.getItem('etherpulse_auth_session');
+      return saved ? JSON.parse(saved) : INITIAL_AUTH_SESSION;
+    } catch {
+      return INITIAL_AUTH_SESSION;
+    }
+  });
 
   // User Trading Portfolio State
   const [portfolio, setPortfolio] = useState<UserPortfolio>(INITIAL_USER_PORTFOLIO);
@@ -285,6 +295,46 @@ export default function App() {
     }));
   };
 
+  // Register with Gmail & award 250 CT welcome airdrop
+  const handleRegisterWithGmail = useCallback((email: string, name?: string) => {
+    setAuthSession((prev) => {
+      const next: UserAuthSession = {
+        ...prev,
+        isRegistered: true,
+        email,
+        name: name || email.split('@')[0],
+        authProvider: 'GMAIL',
+        registeredAt: Date.now(),
+        isEmailVerified: true,
+        linkedWalletAddress: walletAddress,
+        tierLevel: 'TIER_2_GMAIL_VERIFIED',
+        welcomeBonusClaimed: true
+      };
+      try {
+        localStorage.setItem('etherpulse_auth_session', JSON.stringify(next));
+      } catch (e) {
+        console.warn('Could not save auth session to localStorage', e);
+      }
+      return next;
+    });
+
+    // Credit +250 CT Welcome Airdrop directly into portfolio
+    setPortfolio((prev) => ({
+      ...prev,
+      demoCtBalance: prev.demoCtBalance + 250
+    }));
+  }, [walletAddress]);
+
+  // Sign out from Gmail
+  const handleSignOutGmail = useCallback(() => {
+    setAuthSession(INITIAL_AUTH_SESSION);
+    try {
+      localStorage.removeItem('etherpulse_auth_session');
+    } catch (e) {
+      console.warn('Could not remove auth session from localStorage', e);
+    }
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
       {/* 3-Zone Header with Live Trading tab & Wallet Button */}
@@ -299,6 +349,7 @@ export default function App() {
         gasPriceGwei={gasPriceGwei}
         walletAddress={walletAddress}
         onOpenWalletModal={() => setIsWalletModalOpen(true)}
+        authSession={authSession}
       />
 
       {/* Main Token Overview Header Banner */}
@@ -332,6 +383,7 @@ export default function App() {
             onCancelOrder={handleCancelOrder}
             tradeHistory={tradeHistory}
             onOpenWalletModal={() => setIsWalletModalOpen(true)}
+            gasPriceGwei={gasPriceGwei}
           />
         )}
 
@@ -407,11 +459,15 @@ export default function App() {
         isOpen={isWalletModalOpen}
         onClose={() => setIsWalletModalOpen(false)}
         walletAddress={walletAddress}
+        onSetWalletAddress={setWalletAddress}
         isMetaMaskConnected={isMetaMaskConnected}
         onConnectMetaMask={handleConnectMetaMask}
         portfolio={portfolio}
         onRefillFaucet={handleRefillFaucet}
         onSendTokens={handleSendTokens}
+        authSession={authSession}
+        onRegisterWithGmail={handleRegisterWithGmail}
+        onSignOutGmail={handleSignOutGmail}
       />
 
       {/* Quiet, clean Footer adhering to Anti-Slop principles */}

@@ -9,7 +9,10 @@ import {
   OnChainLink,
   TradingPair,
   UserPortfolio,
-  TradeOrder
+  TradeOrder,
+  PriceAlert,
+  UserAuthSession,
+  PnlHistoryPoint
 } from '../types/token';
 
 export const SUPPORTED_TOKENS: Record<string, TokenProfile> = {
@@ -18,20 +21,20 @@ export const SUPPORTED_TOKENS: Record<string, TokenProfile> = {
     name: 'CoreToken',
     symbol: 'CT',
     decimals: 18,
-    totalSupply: '500000000000000000000000000',
-    totalSupplyFormatted: '500,000,000 CT',
-    circulatingSupply: '225000000000000000000000000',
-    circulatingSupplyFormatted: '225,000,000 CT',
+    totalSupply: '100000000000000000000000000',
+    totalSupplyFormatted: '100,000,000 CT',
+    circulatingSupply: '45000000000000000000000000',
+    circulatingSupplyFormatted: '45,000,000 CT',
     deployerAddress: '0x1a9C8182C09F50C8318d769245beA52c32BE35BC',
     deploymentBlock: 19450000,
     deploymentDate: '2024-01-18 10:14:00 UTC',
     verified: true,
     compilerVersion: 'v0.8.24+commit.e11b9ed9',
     license: 'MIT',
-    standard: 'ERC-20 + EIP-2612 (Permit)',
+    standard: 'ERC-20 (OpenZeppelin /contract/coretoken.sol)',
     hasPermit: true,
     isProxy: false,
-    description: 'EtherPulse Native Ecosystem Utility Token (CT). Grants 25% trading fee discounts, automated liquidity staking rewards, zero-gas permit swaps, and community protocol governance.',
+    description: 'EtherPulse Native Ecosystem Utility Token (CT). Fixed 100M CT supply minted to multisig treasury with no mint/burn privileges. Grants 25% trading fee discounts, liquidity rewards, and decentralized governance.',
     website: 'https://etherpulse.io',
     explorerUrl: 'https://etherscan.io/token/0x71a56bc22998a44d852a3b984180801249b6b92b',
     currentPriceUsd: 2.48,
@@ -41,8 +44,8 @@ export const SUPPORTED_TOKENS: Record<string, TokenProfile> = {
     priceChange7d: 18.9,
     high24h: 2.62,
     low24h: 2.31,
-    marketCapUsd: 558000000,
-    fdvUsd: 1240000000,
+    marketCapUsd: 111600000,
+    fdvUsd: 248000000,
     volume24hUsd: 48920000,
     liquidityUsd: 42100000,
     securityAudit: {
@@ -1257,6 +1260,88 @@ export const INITIAL_TRADE_HISTORY: TradeOrder[] = [
     slippageTolerancePercent: 0.1
   }
 ];
+
+export const INITIAL_AUTH_SESSION: UserAuthSession = {
+  isRegistered: false,
+  email: null,
+  name: null,
+  avatarUrl: undefined,
+  authProvider: 'WEB3_ONLY',
+  registeredAt: null,
+  isEmailVerified: false,
+  linkedWalletAddress: '0x71a56bc22998a44d852a3b984180801249b6b92b',
+  tierLevel: 'TIER_1_UNVERIFIED',
+  welcomeBonusClaimed: false
+};
+
+export const INITIAL_PRICE_ALERTS: PriceAlert[] = [
+  {
+    id: 'alert_1',
+    pairId: 'CT/ETH',
+    targetPrice: 0.000850,
+    condition: 'ABOVE',
+    note: 'CoreToken breakout above 0.00085 ETH resistance',
+    status: 'ACTIVE',
+    createdAt: Date.now() - 3600000 * 4
+  },
+  {
+    id: 'alert_2',
+    pairId: 'CT/USDT',
+    targetPrice: 2.60,
+    condition: 'ABOVE',
+    note: 'Take profit tier 1 target ($2.60)',
+    status: 'ACTIVE',
+    createdAt: Date.now() - 3600000 * 12
+  },
+  {
+    id: 'alert_3',
+    pairId: 'CT/ETH',
+    targetPrice: 0.000720,
+    condition: 'BELOW',
+    note: 'DCA buy zone dip alert',
+    status: 'ACTIVE',
+    createdAt: Date.now() - 86400000 * 2
+  }
+];
+
+export function getPortfolioPnlHistory(timeframe: '24H' | '7D' | '30D' | '90D' | '1Y' | 'ALL' = '30D'): PnlHistoryPoint[] {
+  const pointsCount = timeframe === '24H' ? 24 : timeframe === '7D' ? 28 : timeframe === '30D' ? 30 : timeframe === '90D' ? 45 : 60;
+  const now = Date.now();
+  const stepMs = timeframe === '24H' ? 3600000 : timeframe === '7D' ? (7 * 86400000) / 28 : (30 * 86400000) / 30;
+
+  const points: PnlHistoryPoint[] = [];
+  let runningPnl = 120;
+  const basePortfolioVal = 62500;
+
+  for (let i = pointsCount - 1; i >= 0; i--) {
+    const timestamp = now - i * stepMs;
+    const dateObj = new Date(timestamp);
+    const dateLabel =
+      timeframe === '24H'
+        ? `${dateObj.getHours().toString().padStart(2, '0')}:00`
+        : `${dateObj.getMonth() + 1}/${dateObj.getDate()}`;
+
+    // Natural upward trending walk with realistic volatility
+    const volatility = (Math.sin(i * 0.45) * 45) + ((Math.cos(i * 0.9) * 20));
+    const stepDelta = Math.round((Math.random() * 32 - 10) + volatility * 0.15);
+    runningPnl += stepDelta;
+
+    const currentPortfolioVal = basePortfolioVal + runningPnl;
+    const pnlPercent = Number(((runningPnl / basePortfolioVal) * 100).toFixed(2));
+
+    points.push({
+      timestamp,
+      dateLabel,
+      cumulativePnlUsd: Math.round(runningPnl * 100) / 100,
+      dailyPnlUsd: stepDelta,
+      portfolioValueUsd: Math.round(currentPortfolioVal),
+      pnlPercent,
+      tradeCount: Math.max(1, Math.floor(Math.random() * 4) + 1)
+    });
+  }
+
+  return points;
+}
 
 
 
